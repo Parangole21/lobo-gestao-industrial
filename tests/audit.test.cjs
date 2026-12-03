@@ -1623,3 +1623,27 @@ test('an unrelated lot conflict does not block cloud movements from appearing in
  assert.match(h.el('cloud-sync-message').textContent,/em conflito.*1 outro/);
  assert.match(h.el('lot-history').innerHTML,/Modelos: Polo[\s\S]*Embalagem/);
 });
+
+test('December planning accepts and edits November sewing output while rejecting future dates',()=>{
+ const h=harness();
+ h.seed({parents:[{id:'lot',number:'MAL-0007'}],cuts:[{parentId:'lot',pieces:1000}]});
+ h.run("planToday=()=> '2026-12-03';localStorage.setItem(planStorageKey(),JSON.stringify({'month:2026-11-01':{daily:400,queue:['lot']}}));showSewingPlan()");
+ const date=h.el('plan-output-date');
+ assert.ok(!date.min);
+ assert.equal(date.max,'2026-12-03');
+ date.value='2026-11-30';date.onchange();
+ assert.equal(h.el('plan-output-lot').value,'lot');
+ const save=pieces=>{
+  h.el('plan-output-pieces').value=String(pieces);
+  h.el('plan-output-form').onsubmit({preventDefault(){}});
+ };
+ save(400);
+ assert.equal(h.run("planningRecords()['output:2026-11-30'].value.lots[0].pieces"),400);
+ assert.match(h.el('plan-output-entries').innerHTML,/30\/11\/2026.*400 peças/);
+ assert.match(h.el('plan-period-label').textContent,/01\/12\/2026/);
+ save(410);
+ assert.match(h.el('plan-stock-total').textContent,/590 peças cortadas/);
+ date.value='2026-12-04';
+ save(10);
+ assert.equal(h.run("loadDailySewing()['2026-12-04']"),undefined);
+});
