@@ -1647,3 +1647,19 @@ test('December planning accepts and edits November sewing output while rejecting
  save(10);
  assert.equal(h.run("loadDailySewing()['2026-12-04']"),undefined);
 });
+
+test('a delivered purchase without confirmed kilos explains the missing cut option and opens its linked receipt form',()=>{
+ const h=harness();
+ h.seed({parents:[{id:'p',number:'MAL-0008',kg:100,fabricBrand:'Piquet',deliveryStatus:'Entregue'}]});
+ h.run('showCutPage()');
+ assert.match(h.el('cut-summary').innerHTML,/A compra está entregue.*Registre os quilos/);
+ assert.doesNotMatch(h.el('cut-parent').innerHTML,/MAL-0008/);
+ h.el('cut-summary').onclick({target:{closest:()=>({dataset:{cutReceipt:'p'}})}});
+ assert.equal(h.el('receipt-purchase').value,'p');
+ assert.equal(h.el('fabric').value,'Piquet');
+ h.el('malhakg').value='70';
+ h.el('form').onsubmit({preventDefault(){}});
+ h.run('showCutPage()');
+ assert.match(h.el('cut-parent').innerHTML,/MAL-0008.*70 kg/);
+ assert.equal(h.run("receivedKg('p')"),70);
+});
