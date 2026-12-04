@@ -1663,3 +1663,45 @@ test('a delivered purchase without confirmed kilos explains the missing cut opti
  assert.match(h.el('cut-parent').innerHTML,/MAL-0008.*70 kg/);
  assert.equal(h.run("receivedKg('p')"),70);
 });
+
+test('inherited lots can be moved, removed and reinserted in the sewing queue across sync',()=>{
+ const h=harness();
+ h.seed({parents:[{id:'a',number:'MAL-0007'},{id:'b',number:'MAL-0008'}],
+  cuts:[{parentId:'a',pieces:300},{parentId:'b',pieces:300}]});
+ h.run("planToday=()=> '2026-12-01'; savePlan(planMonth('2026-11-30'),{queue:['a']},''); savePlan(planMonth(planToday()),{queue:['b']},''); showSewingPlan()");
+ const stock=h.el('plan-stock');
+ const action=(id,planAction)=>stock.onclick({target:{closest:selector=>selector==='[data-plan-action]'?
+  {dataset:{planAction},closest:()=>({dataset:{planRow:id}})}:null}});
+ const order=()=>Array.from(stock.innerHTML.matchAll(/data-queued="true" data-plan-row="([^"]+)"/g),match=>match[1]);
+ assert.deepEqual(order(),['a','b']);
+ assert.match(stock.innerHTML,/Saldo de meses anteriores<\/span>[\s\S]*Retirar MAL-0007/);
+ action('a','down');
+ assert.deepEqual(order(),['b','a']);
+ action('a','remove');
+ assert.deepEqual(order(),['b']);
+ assert.match(stock.innerHTML,/Incluir MAL-0007 na fila/);
+ const record=JSON.parse(h.run("JSON.stringify(planningRecords()['queue:2026-12-01'])"));
+ assert.deepEqual(record,{value:['b'],excluded:['a']});
+ h.run("applyPlanningRecord('queue:2026-12-01',{value:null});renderSewingPlan()");
+ assert.deepEqual(order(),['a']);
+ h.run("applyPlanningRecord('queue:2026-12-01',"+JSON.stringify(record)+");renderSewingPlan()");
+ assert.deepEqual(order(),['b']);
+ action('a','add');
+ assert.deepEqual(order(),['b','a']);
+});
+
+test('pending cuts stay visible with model names and no artificial sewing capacity',()=>{
+ const h=harness();
+ h.seed({
+  parents:[{id:'a',number:'MAL-0007'},{id:'b',number:'MAL-0008',deliveryStatus:'Entregue',fabricBrand:'Gola Caio'}],
+  cuts:[{parentId:'a',kg:75,pieces:100}],
+  lots:[{parentId:'a',status:'Corte',model:'Gola Caio',quantity:100}]
+ });
+ h.run("planToday=()=> '2026-12-01'; applyPlanningRecord('output:2026-12-01',{value:{lots:[{id:'a',pieces:100,before:0}]}}); showSewingPlan()");
+ const html=h.el('plan-stock').innerHTML;
+ assert.match(html,/MAL-0007[\s\S]*Modelos: Gola Caio/);
+ assert.match(html,/MAL-0008[\s\S]*Recebimento em kg pendente/);
+ assert.match(html,/Incluir MAL-0007 na fila" disabled/);
+ assert.match(html,/Incluir MAL-0008 na fila" disabled/);
+ assert.match(h.el('plan-stock-total').textContent,/^0 peças cortadas para costurar/);
+});
