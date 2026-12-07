@@ -1705,3 +1705,28 @@ test('pending cuts stay visible with model names and no artificial sewing capaci
  assert.match(html,/Incluir MAL-0008 na fila" disabled/);
  assert.match(h.el('plan-stock-total').textContent,/^0 peças cortadas para costurar/);
 });
+
+test('past sewing output accepts multiple lots even when cut stock is exhausted or unregistered',()=>{
+ const h=harness();
+ h.seed({parents:[{id:'fuji',number:'MAL-0007',fabricBrand:'Fuji'},{id:'other',number:'MAL-0008'}],
+  cuts:[{parentId:'fuji',pieces:100}]});
+ h.run("planToday=()=> '2026-12-07'; applyPlanningRecord('output:2026-12-03',{value:{lots:[{id:'fuji',pieces:100,before:0}]}}); showSewingPlan()");
+ const date=h.el('plan-output-date'),extras=h.el('plan-output-extra');
+ const save=(day,lot,pieces,other)=>{
+  date.value=day;
+  date.onchange();
+  h.el('plan-output-lot').value=lot;
+  h.el('plan-output-pieces').value=String(pieces);
+  extras.querySelectorAll=()=>other?[{querySelector:sel=>({value:sel==='[data-output-lot]'?other:'55'})}]:[];
+  h.el('plan-output-form').onsubmit({preventDefault(){}});
+ };
+ save('2026-12-04','fuji',40,'other');
+ assert.equal(h.run("outputPieces(loadDailySewing()['2026-12-04'])"),95);
+ assert.match(h.el('plan-output-entries').innerHTML,/04\/12\/2026.*MAL-0007 \(40\), MAL-0008 \(55\)/);
+ save('2026-12-05','other',70);
+ assert.equal(h.run("outputPieces(loadDailySewing()['2026-12-05'])"),70);
+ assert.match(h.el('plan-stock-total').textContent,/^0 peças cortadas/);
+ save('2026-12-04','fuji',40,'fuji');
+ assert.match(h.el('plan-output-message').textContent,/cada lote uma vez/);
+ assert.equal(h.run("outputPieces(loadDailySewing()['2026-12-04'])"),95);
+});
